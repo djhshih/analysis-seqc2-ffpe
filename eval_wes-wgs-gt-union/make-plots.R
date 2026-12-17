@@ -2,14 +2,19 @@
 
 ## This script is used to make ROC and PRC plots from the evaluation results aggregated using combine_results.R
 source("../common-ffpe-snvf/R/plot.R")
+source("../common-ffpe-snvf/R/eval.R")
 
 dset_dirs <- c(
-	"FFX/mutect2-tn_filtered_pass-orientation-exome-blacklist-micr1234",
-	"FFX/mutect2-tn_filtered_pass-orientation-exome-blacklist",
-	"FFX/mutect2-tn_filtered_pass-orientation-exome",
-	"FFX/mutect2-tn_filtered_pass-orientation",
-	"FFG/mutect2-tn_filtered_pass-orientation-blacklist",
-	"FFG/mutect2-tn_filtered_pass-orientation"
+	# "FFX/mutect2-tn_filtered_pass-orientation-exome-blacklist-micr1234",
+	# "FFX/mutect2-tn_filtered_pass-orientation-exome-blacklist",
+	# "FFX/mutect2-tn_filtered_pass-orientation-exome",
+	# WES pass-only set (commented out for now)
+	# "FFX/mutect2-tn_filtered_pass-orientation"
+	# WGS sets (BAMs not available on this server yet)
+	"FFG/mutect2-tn_filtered_pass-orientation-blacklist"
+	# Other deviating sets:
+	# "FFX/mutect2-tn_filtered_pass-orientation-dp20",
+	# "FFX/mutect2-tn_filtered_pass-orientation-dp20-blacklist"
 )
 
 # dset_author <- c(
@@ -20,13 +25,28 @@ dset_dirs <- c(
 models <- c(
 	"mobsnvf" = "MOBSNVF",
 	"vafsnvf" = "VAFSNVF",
-	"gatk-obmm" = "GATK-OBMM",
+	"gatk-obmm" = "GATK-LROM",
 	"sobdetector" = "SOBDetector",
 	"microsec" = "MicroSEC",
 	"ideafix-xgboost" = "Ideafix",
 	"ffpolish" = "FFPolish",
-	"ffperase" = "FFPErase"
+	"ffperase" = "FFPErase",
+	"fifa" = "FIFA",
+	"gatk-fbob" = "GATK-FBOB",
+	"firevat" = "FIREVAT",
+	"deepsomatic" = "DeepSomatic"
 )
+
+# Map factor levels through character values; indexing a named vector with a
+# factor uses integer codes and silently relabels the models.
+relabel_models <- function(x, mapping) {
+	raw <- as.character(x)
+	missing <- setdiff(unique(raw), names(mapping))
+	if (length(missing) > 0) {
+		stop("Unmapped model(s): ", paste(missing, collapse = ", "))
+	}
+	factor(unname(mapping[raw]), levels = unname(mapping))
+}
 
 for (dset_dir in dset_dirs){
 
@@ -36,8 +56,8 @@ for (dset_dir in dset_dirs){
 	outdir_root <- file.path(dset_dir, "plots")
 
 	## Make a vector with paths to all the precrec eval objects
-	roc_coord_paths <- sort(list.files(file.path(dset_dir, "roc-prc-auc/precrec"), pattern = "all-models_roc_coordinates.tsv", recursive = TRUE, full.names = TRUE))
-	prc_coord_paths <- sort(list.files(file.path(dset_dir, "roc-prc-auc/precrec"), pattern = "all-models_prc_coordinates.tsv", recursive = TRUE, full.names = TRUE))
+	roc_coord_paths <- list_coordinates(file.path(dset_dir, "roc-prc-auc/precrec"), "all-models_roc_coordinates")
+	prc_coord_paths <- list_coordinates(file.path(dset_dir, "roc-prc-auc/precrec"), "all-models_prc_coordinates")
 
 	stopifnot(length(roc_coord_paths) == length(prc_coord_paths))
 	if (length(roc_coord_paths) == 0) {
@@ -59,10 +79,10 @@ for (dset_dir in dset_dirs){
 		baseline_precision <- get_baseline_precision(dset_dir, sample_name)
 		message(sprintf("\t %d. %s", i, sample_name))
 
-		roc_coord <- read_delim_arrow(roc_coord_paths[i], delim = "\t")
-		prc_coord <- read_delim_arrow(prc_coord_paths[i], delim = "\t")
-		roc_coord$model <- unname(ifelse(roc_coord$model %in% names(models), models[roc_coord$model], roc_coord$model))
-		prc_coord$model <- unname(ifelse(prc_coord$model %in% names(models), models[prc_coord$model], prc_coord$model))
+		roc_coord <- read_coordinates(roc_coord_paths[i])
+		prc_coord <- read_coordinates(prc_coord_paths[i])
+		roc_coord$model <- relabel_models(roc_coord$model, models)
+		prc_coord$model <- relabel_models(prc_coord$model, models)
 
 		plots <- make_roc_prc_plot(
 			roc_coord, 
